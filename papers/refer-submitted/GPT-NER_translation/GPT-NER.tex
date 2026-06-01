@@ -11,6 +11,7 @@
 \classnum{计科7班}
 \stunum{U202215561}
 \instructor{姚德中}
+\date{2026年2月}
 
 \usepackage{zhnumber}
 \usepackage{tikz}
@@ -26,17 +27,39 @@
 \usepackage{tabu}
 \usepackage{xltxtra}
 \usepackage{bm}
-\usepackage{longtable}
 \usepackage{tikz}
 \usepackage{pdfpages}
 \usepackage{tikzscale}
 \usepackage{pgfplots}
 \usepackage{graphicx}
+\usepackage{adjustbox}
 \usepackage{xcolor}
 \usepackage{booktabs}
 \usepackage{makecell}
+\usepackage{array}
+\usepackage{tabularx}
 
 \pgfplotsset{compat=1.16}
+
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\centering\arraybackslash}X}
+\newenvironment{husttable}{%
+  \begingroup
+  \zihao{5}\selectfont
+  \setlength{\tabcolsep}{4pt}%
+  \renewcommand{\arraystretch}{1.15}%
+}{%
+  \endgroup
+}
+\newenvironment{appendixtable}{%
+  \begingroup
+  \zihao{6}\selectfont
+  \setlength{\tabcolsep}{3pt}%
+  \renewcommand{\arraystretch}{1.05}%
+}{%
+  \endgroup
+}
+\setlength{\emergencystretch}{2em}
 
 \newcommand{\cfig}[3]{
   \begin{figure}[htb]
@@ -159,7 +182,8 @@ p_{\text{NER}} = \text{softmax}{\ \text{MLP}(h\in \mathbb{R}^{m \times 1})}
 尽管上下文学习范式简单明了，但NER任务并不直接适合它，因为它本质上是序列标注任务而非生成任务。下面我们将详细描述为适应LLM到NER任务而提出的不同策略。
 
 \begin{figure}[htb]
-    \includegraphics[scale=0.372]{images/formulation_example.jpg}
+    \centering
+    \includegraphics[width=\textwidth]{images/formulation_example.jpg}
     \caption{GPT-NER提示示例。假设我们需要为给定句子"China says Taiwan spoils atmosphere for talks"识别地点实体。提示由三部分组成：\textbf{(1) 任务描述}（红色框）：指示GPT-3模型当前任务是使用语言学知识识别\textbf{地点}实体。\textbf{(2) 少样本演示}（黄色框）：为GPT-3模型提供少样本示例供参考。\textbf{(3) 输入句子}（蓝色框）：指示输入句子，GPT-3的输出为绿色。}
     \label{fig:formulation_example}
 \end{figure}
@@ -245,7 +269,8 @@ p_{\text{NER}} = \text{softmax}{\ \text{MLP}(h\in \mathbb{R}^{m \times 1})}
 至此，提示构建结束。
 
 \begin{figure}[htb]
-    \includegraphics[scale=0.3115]{images/finetuned_method.png}
+    \centering
+    \includegraphics[width=\textwidth]{images/finetuned_method.png}
     \caption{使用实体级嵌入检索少样本演示的方法示例。假设我们需要为提示中定义了地点（LOC）实体的输入句子"Obama lives in Washington"检索少样本演示。\textbf{步骤1 数据存储构建}：我们首先使用微调的NER模型提取训练集中每个句子的实体，并将其形式化为\textit{(键, 值)}对，其中\textit{键}是提取的实体，\textit{值}是对应的句子。然后我们连接所有构建的\textit{(键, 值)}对来构建数据存储。\textbf{步骤2 表示抽取}：首先利用微调的NER模型将输入句子嵌入到高维向量序列中。然后嵌入的高维向量根据softmax层被分类为标签，其中"Obama"和"Washington"是两个被识别的实体。\textbf{步骤3 kNN搜索}：使用提取的地点实体"Washington"的嵌入作为查询，在数据存储中查找$k$个最近邻，检索到的句子被视为$k$个少样本演示。}
     \label{fig:finetuned_method}
 \end{figure}
@@ -278,7 +303,8 @@ p_{\text{NER}} = \text{softmax}{\ \text{MLP}(h\in \mathbb{R}^{m \times 1})}
 LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibration,jiang2021can,zhao2021calibrate}。特别是在NER中，LLM倾向于过度自信地将空输入标记为实体，即使有演示。为解决这一问题，我们提出了自验证策略。给定LLM提取的实体，我们要求LLM进一步验证提取的实体是否正确，用\textit{是}或\textit{否}回答。
 
 \begin{figure}[htb]
-    \includegraphics[scale=0.3755]{images/verify_example.jpg}
+    \centering
+    \includegraphics[width=\textwidth]{images/verify_example.jpg}
     \caption{使用GPT-3进行验证的提示示例。假设我们需要验证给定句子"Rare Hendrix song sells for \$ 17"中的词"Hendrix"是否为\textbf{地点}实体。提示由三部分组成：\textbf{(1) 任务描述}（红色框）：给出当前任务的定义——判断给定句子中指定词是否属于\textbf{地点}实体。\textbf{(2) 少样本}（黄色框）：为GPT-3提供几个示例供参考。\textbf{(3) 输入句子}（蓝色框）：指示当前需要验证的词及其所属句子，GPT-3的输出为绿色。}
     \label{fig:verification_example}
 \end{figure}
@@ -315,10 +341,10 @@ LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibrat
 
 由于访问davinci-003可能很昂贵，除了完整测试集外，我们还随机选择了100个测试实例，以便社区更容易复现我们的结果。我们报告在完整测试集和部分测试集上的性能。
 
-\begin{table}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{.5\textwidth}{!}{
-    \begin{tabular}{llll}\toprule
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf English CoNLL2003（采样100条）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -335,6 +361,16 @@ LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibrat
         + GPT-3 + \textit{随机检索} & 90.04 & 80.14 & 85.09 \\
         + GPT-3 + \textit{句子级嵌入} & 92.92 & 95.45 & 94.17 \\
         + GPT-3 + \textit{实体级嵌入} & 94.73 & 96.97 & 95.85 \\ \bottomrule
+    \end{tabularx}
+    \end{husttable}
+    \caption{English CoNLL2003（采样100条）数据结果。}
+    \label{tab:sample_ner_result_conll}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf English OntoNotes5.0（采样100条）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -351,16 +387,16 @@ LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibrat
         + GPT-3 + \textit{随机检索} & 65.21 & 66.25 & 65.73 \\
         + GPT-3 + \textit{句子级嵌入} & 77.64 & 83.22 & 80.43 \\
         + GPT-3 + \textit{实体级嵌入} & 79.25 & 83.73 & 81.49 \\ \bottomrule
-    \end{tabular}
-    }
-     \caption{两个\textbf{平面}NER数据集CoNLL2003和OntoNotes5.0的采样100条数据结果。}
-    \label{tab:sample_ner_result}
+    \end{tabularx}
+    \end{husttable}
+    \caption{English OntoNotes5.0（采样100条）数据结果。}
+    \label{tab:sample_ner_result_ontonotes}
 \end{table}
 
-\begin{table}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{.5\textwidth}{!}{
-    \begin{tabular}{llll}\toprule
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf English CoNLL2003（完整数据集）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -380,6 +416,16 @@ LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibrat
         + GPT-3 + \textit{随机检索} & 77.50 & 69.38 & 73.44 \\
         + GPT-3 + \textit{句子级嵌入} & 83.73 & 88.07 & 85.9 \\
         + GPT-3 + \textit{实体级嵌入} & 89.76 & 92.06 & 90.91 \\ \bottomrule
+    \end{tabularx}
+    \end{husttable}
+    \caption{English CoNLL2003（完整数据集）数据结果。}
+    \label{tab:ner_result_conll}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf English OntoNotes5.0（完整数据集）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -399,10 +445,10 @@ LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibrat
         + GPT-3 + \textit{随机检索} & 59.23 & 64.65 & 61.94 \\
         + GPT-3 + \textit{句子级嵌入} & 72.35 & 78.79 & 75.57 \\
         + GPT-3 + \textit{实体级嵌入} & 79.89 & 84.51 & 82.20 \\ \bottomrule
-    \end{tabular}
-    }
-     \caption{两个\textbf{平面}NER数据集CoNLL2003和OntoNotes5.0的完整数据集结果。}
-    \label{tab:ner_result}
+    \end{tabularx}
+    \end{husttable}
+    \caption{English OntoNotes5.0（完整数据集）数据结果。}
+    \label{tab:ner_result_ontonotes}
 \end{table}
 
 \paragraph{基线方法。}我们采用当前广泛使用的NER系统作为基线，包括：
@@ -416,7 +462,7 @@ LLM严重受到"幻觉"或过度预测问题的影响\cite{braverman2020calibrat
 
 \paragraph{主要结果。}
 \label{flat_ner_results}
-表\ref{tab:sample_ner_result}和表\ref{tab:ner_result}分别显示了平面NER在部分测试集和完整测试集上的结果。观察结果如下：
+表\ref{tab:sample_ner_result_conll}和表\ref{tab:sample_ner_result_ontonotes}显示了平面NER在部分测试集上的结果，表\ref{tab:ner_result_conll}和表\ref{tab:ner_result_ontonotes}显示了完整测试集上的结果。观察结果如下：
 
 (1) $k$NN检索对NER任务至关重要。对于随机检索策略（演示是随机选择而非通过$k$NN搜索），在完整CoNLL2003和OntoNotes5.0集上的性能仅为72.62和61.58。当使用句子级嵌入进行$k$NN演示检索时，完整CoNLL2003和OntoNotes5.0上的结果飙升至84.36和75.32。
 
@@ -455,10 +501,10 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \item \textbf{BINDER}\cite{zhang2022optimizing}：ACE2004数据集和ACE2005数据集上的当前SOTA模型，利用双编码器框架应用对比学习将候选文本span和实体类型映射到相同的向量表示空间进行表示和分类。
 \end{itemize}
 
-\begin{table}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{.5\textwidth}{!}{
-    \begin{tabular}{llll}\toprule
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf ACE2004（完整数据集）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -478,6 +524,16 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
         GPT-3 + \textit{随机检索} & 55.63 & 42.49 & 49.06 \\
         GPT-3 + \textit{句子级嵌入} & 70.17 & 54.87 & 62.52 \\
         GPT-3 + \textit{实体级嵌入} & 73.29 & 75.11 & 74.2 \\ \bottomrule
+    \end{tabularx}
+    \end{husttable}
+    \caption{ACE2004（完整数据集）结果。}
+    \label{tab:nest_ner_result_ace2004}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf ACE2005（完整数据集）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -496,7 +552,17 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
         \multicolumn{4}{c}{{\it 自验证（少样本）}} \\ \midrule
         GPT-3 + \textit{随机检索} & 45.49 & 46.73 & 46.11 \\
         GPT-3 + \textit{句子级嵌入} & 59.69 & 60.35 & 60.02 \\
-        GPT-3 + \textit{实体级嵌入} & 72.77 & 75.51 & 73.59 \\ \midrule
+        GPT-3 + \textit{实体级嵌入} & 72.77 & 75.51 & 73.59 \\ \bottomrule
+    \end{tabularx}
+    \end{husttable}
+    \caption{ACE2005（完整数据集）结果。}
+    \label{tab:nest_ner_result_ace2005}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \begin{husttable}
+    \begin{tabularx}{\textwidth}{P{0.52\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf GENIA（完整数据集）}} \\ \midrule
         \textbf{模型} & \textbf{精确率} & \textbf{召回率} & \textbf{F1} \\ \midrule
         \multicolumn{4}{c}{{\it 基线（监督模型）}} \\ \midrule
@@ -514,15 +580,15 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
         GPT-3 + \textit{随机检索} & 44.68 & 38.98 & 41.83 \\
         GPT-3 + \textit{句子级嵌入} & 59.87 & 44.39 & 52.13 \\
         GPT-3 + \textit{实体级嵌入} & 61.89 & 66.95 & 64.42 \\ \bottomrule
-    \end{tabular}
-    }
-     \caption{三个\textbf{嵌套}NER数据集ACE2004、ACE2005和GENIA的完整数据集结果。}
-    \label{tab:nest_ner_result}
+    \end{tabularx}
+    \end{husttable}
+    \caption{GENIA（完整数据集）结果。}
+    \label{tab:nest_ner_result_genia}
 \end{table}
 
 \paragraph{主要结果。}
 
-结果显示在表\ref{tab:nest_ner_result}中，观察到的现象与平面NER相似：
+结果显示在表\ref{tab:nest_ner_result_ace2004}、表\ref{tab:nest_ner_result_ace2005}和表\ref{tab:nest_ner_result_genia}中，观察到的现象与平面NER相似：
 
 (1) 再次，$k$NN检索至关重要：在完整ACE2004数据集上，随机检索为48.4，而使用KNN搜索的实体级嵌入检索为73.62。
 
@@ -537,6 +603,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 (2) 三个嵌套NER数据集的标注指南更复杂且不够直接。例如，句子"\textit{The bodies of six people were found in the region}"中的子串"\textit{The bodies of six people}"被标注为人物实体。对于在完整训练集上微调的监督模型来说，学习这些复杂规则更容易，而对于仅有有限数量演示的LLM模型来说则困难得多。
 
 \begin{figure}[htb]
+    \centering
     \includegraphics[scale=0.285]{images/low_resource.png}
     \caption{CoNLL2003数据集上的低资源对比。}
     \label{fig:low_resource}
@@ -597,6 +664,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 观察到一个有趣的现象，当演示数量较少时，即$k=2,4$，基于$k$NN的策略表现不如随机检索策略。解释如下：基于$k$NN的检索倾向于选择与输入句子非常相似的演示。因此，如果输入句子不包含任何实体，检索到的演示也很可能不包含实体。在这种情况下，演示不包含我们希望强制执行的输出格式信息，导致LLM输出任意格式。
 
 \begin{figure}[htb]
+    \centering
     \includegraphics[scale=0.34]{images/k_shot_demonstrations.png}
     \caption{变化$k$-shot演示的对比。}
     \label{fig:k_shot_demonstrations}
@@ -612,56 +680,71 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \section*{附录}
 \addcontentsline{toc}{section}{附录}
 
-\begin{table*}[th!]
+\section{数据集}
+\subsection{平面NER数据集详情}
+\label{flat_ner_datasets_details}
+
+\paragraph{CoNLL2003。}CoNLL2003\cite{sang2003introduction}包含四种类型的命名实体：地点、组织、人物和其他。表\ref{tab:conll_annotations}显示了每种实体类型的标注，表\ref{tab:statistics_on_conll}显示了CoNLL2003中的句子数、词元数和实体数。
+
+\paragraph{OntoNotes5.0。}OntoNotes\cite{pradhan2013towards}包含18种类型的命名实体，表\ref{tab:ontonotes_annotations}列出了每种实体及其标注。OntoNotes5.0的句子数、词元数和实体数显示在表\ref{tab:statistics_on_conll}中。
+
+\subsection{嵌套NER数据集详情}
+\label{nested_ner_datasets_details}
+
+\paragraph{ACE2004和ACE2005。}ACE2004\cite{doddington2004automatic}和ACE2005\cite{christopher2006ace}是两个英语嵌套NER数据集，包含七种实体类型：地理政治实体（GPE）、组织实体（ORG）、人物实体（PER）、设施实体（FAC）、交通工具实体（VEH）、地点实体（LOC）和武器实体（WEA）。每种实体类型的标注显示在表\ref{tab:ace_annotations}中，句子数、实体数、嵌套实体数和嵌套百分比显示在表\ref{tab:statistics_on_nested}中。
+
+\paragraph{GENIA。}GENIA是分子生物学领域的英语嵌套NER数据集，包含五种实体类型：细胞系、细胞类型、DNA、RNA和蛋白质。从字面上看，每种实体根据生物学意义命名，句子数、实体数、嵌套实体数和嵌套百分比显示在表\ref{tab:statistics_on_nested}中。
+
+\begin{table}[htbp]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{ll}\toprule
+    \begin{appendixtable}
+    \begin{tabularx}{\textwidth}{P{0.16\textwidth}X}\toprule
         \multicolumn{2}{c}{{\bf English CoNLL2003实体标注}} \\ \midrule
         \textbf{实体类型} & \multicolumn{1}{c}{{\bf 标注说明}} \\ \midrule
-        \text{ORG} & \text{组织实体限于命名的公司、政府或其他组织实体} \\ \midrule
-        \text{PER} & \text{人物实体是命名的人物或家族} \\ \midrule
-        \text{LOC} & \text{地点实体是政治或地理定义的位置名称，如城市、省份、国家、国际区域、水域、山脉等} \\ \midrule
-        \text{MISC} & \text{其他实体包括事件、国籍、产品和艺术品} \\ \bottomrule
-    \end{tabular}
-    }
+        ORG & 组织实体限于命名的公司、政府或其他组织实体 \\ \midrule
+        PER & 人物实体是命名的人物或家族 \\ \midrule
+        LOC & 地点实体是政治或地理定义的位置名称，如城市、省份、国家、国际区域、水域、山脉等 \\ \midrule
+        MISC & 其他实体包括事件、国籍、产品和艺术品 \\ \bottomrule
+    \end{tabularx}
+    \end{appendixtable}
      \caption{平面NER数据集CoNLL2003的实体标注。}
     \label{tab:conll_annotations}
-\end{table*}
+\end{table}
 
-\begin{table*}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{.5\textwidth}{!}{
-    \begin{tabular}{ll}\toprule
+    \begin{appendixtable}
+    \begin{tabularx}{\textwidth}{P{0.24\textwidth}X}\toprule
         \multicolumn{2}{c}{{\bf English OntoNotes5.0实体标注}} \\ \midrule
         \textbf{实体类型} & \multicolumn{1}{c}{{\bf 标注说明}} \\ \midrule
-        \text{PERSON} & \text{人物，包括虚构人物} \\ \midrule
-        \text{NORP} & \text{民族或宗教或政治团体} \\ \midrule
-        \text{FAC} & \text{建筑物、机场、公路、桥梁等} \\ \midrule
-        \text{ORG} & \text{公司、机构、组织等} \\ \midrule
-        \text{GPE} & \text{国家、城市、州} \\ \midrule
-        \text{LOC} & \text{非GPE地点、山脉、水域} \\ \midrule
-        \text{PRODUCT} & \text{车辆、武器、食品等} \\ \midrule
-        \text{EVENT} & \text{命名的飓风、战役、战争、体育赛事等} \\ \midrule
-        \text{WORK\_OF\_ART} & \text{书籍、歌曲等标题} \\ \midrule
-        \text{LAW} & \text{成为法律的命名文件} \\ \midrule
-        \text{LANGUAGE} & \text{任何命名的语言} \\ \midrule
-        \text{DATE} & \text{绝对或相对日期或时期} \\ \midrule
-        \text{TIME} & \text{小于一天的时间} \\ \midrule
-        \text{PERCENT} & \text{百分比（包括"\%"）} \\ \midrule
-        \text{MONEY} & \text{货币价值，包括单位} \\ \midrule
-        \text{QUANTITY} & \text{度量，如重量或距离} \\ \midrule
-        \text{ORDINAL} & \text{"first"、"second"等} \\ \midrule
-        \text{CARDINAL} & \text{不属于其他类型的数字} \\ \bottomrule
-    \end{tabular}
-    }
+        PERSON & 人物，包括虚构人物 \\ \midrule
+        NORP & 民族或宗教或政治团体 \\ \midrule
+        FAC & 建筑物、机场、公路、桥梁等 \\ \midrule
+        ORG & 公司、机构、组织等 \\ \midrule
+        GPE & 国家、城市、州 \\ \midrule
+        LOC & 非GPE地点、山脉、水域 \\ \midrule
+        PRODUCT & 车辆、武器、食品等 \\ \midrule
+        EVENT & 命名的飓风、战役、战争、体育赛事等 \\ \midrule
+        WORK\_OF\_ART & 书籍、歌曲等标题 \\ \midrule
+        LAW & 成为法律的命名文件 \\ \midrule
+        LANGUAGE & 任何命名的语言 \\ \midrule
+        DATE & 绝对或相对日期或时期 \\ \midrule
+        TIME & 小于一天的时间 \\ \midrule
+        PERCENT & 百分比（包括"\%"） \\ \midrule
+        MONEY & 货币价值，包括单位 \\ \midrule
+        QUANTITY & 度量，如重量或距离 \\ \midrule
+        ORDINAL & "first"、"second"等 \\ \midrule
+        CARDINAL & 不属于其他类型的数字 \\ \bottomrule
+    \end{tabularx}
+    \end{appendixtable}
      \caption{平面NER数据集OntoNotes5.0的实体标注。}
     \label{tab:ontonotes_annotations}
-\end{table*}
+\end{table}
 
-\begin{table}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{.5\textwidth}{!}{
-    \begin{tabular}{lccc}\toprule
+    \begin{appendixtable}
+    \begin{tabularx}{\textwidth}{P{0.25\textwidth}YYY}\toprule
         \multicolumn{4}{c}{{\bf English CoNLL2003统计信息}} \\ \midrule
         \textbf{数据集} & \textbf{句子数} & \textbf{词元数} & \textbf{实体数}\\ \midrule
         训练集 & 14,987 & 203,621 & 23,499 \\ \midrule
@@ -672,16 +755,16 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
         训练集 & 59,924 & 1,088,503 & 81,828 \\ \midrule
         开发集 & 8,528 & 147,724 & 11,066 \\ \midrule
         测试集 & 8,262 & 152,728 & 11,257 \\ \bottomrule
-    \end{tabular}
-    }
+    \end{tabularx}
+    \end{appendixtable}
      \caption{平面NER数据集English CoNLL2003和OntoNotes5.0的句子数、词元数和实体数。}
     \label{tab:statistics_on_conll}
 \end{table}
 
-\begin{table}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{.5\textwidth}{!}{
-    \begin{tabular}{lcccc}\toprule
+    \begin{appendixtable}
+    \begin{tabularx}{\textwidth}{P{0.18\textwidth}YYYY}\toprule
         \multicolumn{5}{c}{{\bf ACE2004统计信息}} \\ \midrule
         \textbf{数据集} & \textbf{句子数} & \textbf{实体数} & \textbf{嵌套实体数} & \textbf{嵌套百分比} \\ \midrule
         训练集 & 6,200 & 22,204 & 10,149 & 45.71\% \\ \midrule
@@ -697,57 +780,47 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
         训练集 & 16,692 & 50,509 & 9,064 & 17.95\% \\ \midrule
         开发集 & - & - & - & - \\ \midrule
         测试集 & 1,854 & 5,506 & 1,199 & 21.78\% \\ \bottomrule
-    \end{tabular}
-    }
+    \end{tabularx}
+    \end{appendixtable}
      \caption{嵌套NER数据集ACE2004、ACE2005和GENIA的句子数、实体数、嵌套实体数和嵌套百分比。}
     \label{tab:statistics_on_nested}
 \end{table}
 
-\begin{table*}[th!]
+\begin{table}[htbp]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{ll}\toprule
+    \begin{appendixtable}
+    \begin{tabularx}{\textwidth}{P{0.16\textwidth}X}\toprule
         \multicolumn{2}{c}{{\bf English ACE2004和ACE2005实体标注}} \\ \midrule
         \textbf{实体类型} & \multicolumn{1}{c}{{\bf 标注说明}} \\ \midrule
-        \text{GPE} & \text{地理政治实体是由政治和/或社会群体定义的地理区域，如国家、民族、地区、城市、州、政府及其人民} \\ \midrule
-        \text{ORG} & \text{组织实体限于公司、企业、机构、组织和其他人群} \\ \midrule
-        \text{PER} & \text{人物实体限于人类，包括个人或群体} \\ \midrule
-        \text{FAC} & \text{设施实体限于建筑物和其他永久性人造结构，如建筑物、机场、公路、桥梁} \\ \midrule
-        \text{VEH} & \text{交通工具实体是主要用于移动、携带、拉动或推动运输对象的物理装置，如直升机、火车、船舶和摩托车} \\ \midrule
-        \text{LOC} & \text{地点实体限于地理实体，如地理区域和陆地、山脉、水域和地质构造} \\ \midrule
-        \text{WEA} & \text{武器实体限于物理装置，如用于物理伤害的仪器，如枪支、武器和火药} \\ \bottomrule
-    \end{tabular}
-    }
+        GPE & 地理政治实体是由政治和/或社会群体定义的地理区域，如国家、民族、地区、城市、州、政府及其人民 \\ \midrule
+        ORG & 组织实体限于公司、企业、机构、组织和其他人群 \\ \midrule
+        PER & 人物实体限于人类，包括个人或群体 \\ \midrule
+        FAC & 设施实体限于建筑物和其他永久性人造结构，如建筑物、机场、公路、桥梁 \\ \midrule
+        VEH & 交通工具实体是主要用于移动、携带、拉动或推动运输对象的物理装置，如直升机、火车、船舶和摩托车 \\ \midrule
+        LOC & 地点实体限于地理实体，如地理区域和陆地、山脉、水域和地质构造 \\ \midrule
+        WEA & 武器实体限于物理装置，如用于物理伤害的仪器，如枪支、武器和火药 \\ \bottomrule
+    \end{tabularx}
+    \end{appendixtable}
      \caption{数据集ACE2004和ACE2005的实体标注。}
     \label{tab:ace_annotations}
-\end{table*}
+\end{table}
 
-\subsection{平面NER数据集详情}
-\label{flat_ner_datasets_details}
-
-\paragraph{CoNLL2003。}CoNLL2003\cite{sang2003introduction}包含四种类型的命名实体：地点、组织、人物和其他。表\ref{tab:conll_annotations}显示了每种实体类型的标注，表\ref{tab:statistics_on_conll}显示了CoNLL2003中的句子数、词元数和实体数。
-
-\paragraph{OntoNotes5.0。}OntoNotes\cite{pradhan2013towards}包含18种类型的命名实体，表\ref{tab:ontonotes_annotations}列出了每种实体及其标注。OntoNotes5.0的句子数、词元数和实体数显示在表\ref{tab:statistics_on_conll}中。
-
-\subsection{嵌套NER数据集详情}
-\label{nested_ner_datasets_details}
-
-\paragraph{ACE2004和ACE2005。}ACE2004\cite{doddington2004automatic}和ACE2005\cite{christopher2006ace}是两个英语嵌套NER数据集，包含七种实体类型：地理政治实体（GPE）、组织实体（ORG）、人物实体（PER）、设施实体（FAC）、交通工具实体（VEH）、地点实体（LOC）和武器实体（WEA）。每种实体类型的标注显示在表\ref{tab:ace_annotations}中，句子数、实体数、嵌套实体数和嵌套百分比显示在表\ref{tab:statistics_on_nested}中。
-
-\paragraph{GENIA。}GENIA是分子生物学领域的英语嵌套NER数据集，包含五种实体类型：细胞系、细胞类型、DNA、RNA和蛋白质。从字面上看，每种实体根据生物学意义命名，句子数、实体数、嵌套实体数和嵌套百分比显示在表\ref{tab:statistics_on_nested}中。
+\clearpage
 
 \section{BMES和Entity+Position格式的错误案例}
 \label{error_format_example}
 
 我们在采样100条的CoNLL2003数据集上选取了若干示例，以更好地说明BMES和Entity+Position这两种格式的无效性。BMES格式如表\ref{tab:bmes_format}所示，Entity+Position格式如表\ref{tab:entity_position_format}所示。
 
-从这些示例中，我们可以明显观察到：(1) 对于BMES格式，GPT-3难以生成与输入句子长度相同的输出，特别是当输入句子较长时；(2) 对于Entity+Position格式，GPT-3容易混淆位置信息的含义。
-
-\begin{table*}[th!]
+\begin{table}[p]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{l}\toprule
-       	\textbf{示例1 {\color{red} 长度错误}} \\\midrule
+    \caption{BMES输出格式在采样100条CoNLL2003数据集上的示例，错误信息以红色标注，期望的正确输出以蓝色标注。}
+    \label{tab:bmes_format}
+    \begin{appendixtable}
+    \begin{adjustbox}{max width=\textwidth,max totalheight=0.78\textheight,center}
+    \begin{tabular}{l}
+\toprule
+\textbf{示例1 {\color{red} 长度错误}} \\\midrule
        	\textit{任务描述} \\
        	我是一位优秀的语言学家。任务是标注组织实体。以下是一些示例。 \\\midrule
        	\textit{句子级演示} \\
@@ -762,8 +835,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Soccer - Japan get lucky win , China in surprise defeat . \\
 输出: O O O O O O O O O O O \\
-{\color{blue}\it 期望输出}: O O O O O O O O O O O O \\\bottomrule
-
+{\color{blue}\it 期望输出}: O O O O O O O O O O O O \\\midrule
 \textbf{示例2 {\color{red} 长度错误和实体错误}} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\\midrule
@@ -779,8 +851,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Soccer - Japan get lucky win , China in surprise defeat . \\
 输出: O O B-MISC E-MISC O O O O B-MISC E-MISC O O \\
-{\color{blue}\it 期望输出}: O O O O O O O O O O O O \\\bottomrule
-
+{\color{blue}\it 期望输出}: O O O O O O O O O O O O \\
 \textbf{示例3 {\color{red} 长度错误}} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注人物实体。以下是一些示例。 \\\midrule
@@ -796,8 +867,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: AL-AIN , United Arab Emirates 1996-12-06 \\
 输出: O O \\
-{\color{blue}\it 期望输出}: O O O O O O \\\bottomrule
-
+{\color{blue}\it 期望输出}: O O O O O O \\
 \textbf{示例4 {\color{red} 长度错误和实体错误}} \\\midrule
 \textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注地点实体。以下是一些示例。 \\\midrule
@@ -813,18 +883,22 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Japan began the defence of their Asian Cup title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 输出: S-LOC O O O O O O O O O O O O B-LOC E-LOC O O O O O O O O O O O O O O \\
-{\color{blue}\it 期望输出}: S-LOC O O O O O O O O O O O O O O S-LOC O O O O O O O O O \\\bottomrule
+{\color{blue}\it 期望输出}: S-LOC O O O O O O O O O O O O O O S-LOC O O O O O O O O O \\
+    \bottomrule
     \end{tabular}
-    }
-     \caption{BMES输出格式在采样100条CoNLL2003数据集上的示例，错误信息以红色标注，期望的正确输出以蓝色标注。}
-    \label{tab:bmes_format}
-\end{table*}
+    \end{adjustbox}
+    \end{appendixtable}
+\end{table}
 
-\begin{table*}[th!]
+\begin{table}[p]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{l}\toprule
-       	\textbf{示例1 {\color{red} 位置错误和实体错误}} \\\midrule
+    \caption{Entity+Position输出格式在采样100条CoNLL2003数据集上的示例，错误信息以红色标注，期望的正确输出以蓝色标注。}
+    \label{tab:entity_position_format}
+    \begin{appendixtable}
+    \begin{adjustbox}{max width=\textwidth,max totalheight=0.78\textheight,center}
+    \begin{tabular}{l}
+\toprule
+\textbf{示例1 {\color{red} 位置错误和实体错误}} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\\midrule
 \textit{句子级演示} \\
@@ -839,8 +913,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Soccer - Japan get lucky win , China in surprise defeat . \\
 输出: Japan(4), China(4) \\
-{\color{blue}\it 期望输出}: None \\\bottomrule
-
+{\color{blue}\it 期望输出}: None \\\midrule
 \textbf{示例2 {\color{red} 位置错误和实体错误}} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注组织实体。以下是一些示例。 \\\midrule
@@ -856,8 +929,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: AL-AIN , United Arab Emirates 1996-12-06 \\
 输出: AL-AIN, United Arab Emirates \\
-{\color{blue}\it 期望输出}: None \\\bottomrule
-
+{\color{blue}\it 期望输出}: None \\
 \textbf{示例3 {\color{red} 位置错误}} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注地点实体。以下是一些示例。 \\\midrule
@@ -873,8 +945,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: But China saw their luck desert them in the second match of the group , crashing to a surprise 2-0 defeat to newcomers Uzbekistan . \\
 输出: China(2), Uzbekistan(9) \\
-{\color{blue}\it 期望输出}: China(1), Uzbekistan(23) \\\bottomrule
-
+{\color{blue}\it 期望输出}: China(1), Uzbekistan(23) \\
 \textbf{示例4 {\color{red} 位置错误和实体错误}} \\\midrule
 \textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\
@@ -890,29 +961,31 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Japan began the defence of their Asian Cup title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 输出: Asian(14) \\
-{\color{blue}\it 期望输出}: Asian Cup(6) \\\bottomrule
+{\color{blue}\it 期望输出}: Asian Cup(6) \\
+    \bottomrule
     \end{tabular}
-    }
-     \caption{Entity+Position输出格式在采样100条CoNLL2003数据集上的示例，错误信息以红色标注，期望的正确输出以蓝色标注。}
-    \label{tab:entity_position_format}
-\end{table*}
+    \end{adjustbox}
+    \end{appendixtable}
+\end{table}
+
+\clearpage
+
+从这些示例中，我们可以明显观察到：(1) 对于BMES格式，GPT-3难以生成与输入句子长度相同的输出，特别是当输入句子较长时；(2) 对于Entity+Position格式，GPT-3容易混淆位置信息的含义。
 
 \section{演示示例}
 \label{demonstrations_examples}
 
 为了更好地说明GPT-NER的演示效果，我们在表\ref{tab:example_random_retrieval_embedding}中选取了随机检索的若干示例，在表\ref{tab:example_sentence_level_embedding}中选取了句子级嵌入的示例，在表\ref{tab:example_entity_level_embedding}中选取了实体级嵌入的示例。从这些结果中，我们可以观察到：
 
-(1) 对于表\ref{tab:example_random_retrieval_embedding}中的随机检索，我们可以观察到所有句子都有同等机会作为少样本演示中的示例出现，且输入句子与每个检索到的示例通常不包含相似的示例。
-
-(2) 对于表\ref{tab:example_sentence_level_embedding}中的句子级嵌入，我们可以观察到检索到的示例与输入句子的语义相似，但可能不关注与输入句子相同的局部实体。
-
-(3) 对于表\ref{tab:example_entity_level_embedding}中的实体级嵌入，我们可以观察到检索到的示例确实关注与输入句子相同的局部实体，从而使GPT-3的预测过程更加容易。这一现象强调了少样本学习中演示质量的有效性。
-
-\begin{table*}[th!]
+\begin{table}[p]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{l}\toprule
-       	\textbf{示例1} \\\midrule
+    \caption{使用随机检索在CoNLL2003数据集上的示例。}
+    \label{tab:example_random_retrieval_embedding}
+    \begin{appendixtable}
+    \begin{adjustbox}{max width=\textwidth,max totalheight=0.78\textheight,center}
+    \begin{tabular}{l}
+\toprule
+\textbf{示例1} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\\midrule
 \textit{句子级演示} \\
@@ -935,8 +1008,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Soccer - Japan get lucky win , China in surprise defeat . \\
 输出: Soccer - Japan get lucky win , China in surprise defeat . \\
-{\color{blue}\it 期望输出}: Soccer - Japan get lucky win , China in surprise defeat . \\\bottomrule
-
+{\color{blue}\it 期望输出}: Soccer - Japan get lucky win , China in surprise defeat . \\
 \textbf{示例2} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注组织实体。以下是一些示例。 \\\midrule
@@ -960,8 +1032,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: AL-AIN , United Arab Emirates 1996-12-06 \\
 输出: @@AL-AIN\#\# , United Arab Emirates 1996-12-06 \\
-{\color{blue}\it 期望输出}: AL-AIN , United Arab Emirates 1996-12-06 \\\bottomrule
-
+{\color{blue}\it 期望输出}: AL-AIN , United Arab Emirates 1996-12-06 \\
 \textbf{示例3} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\\midrule
@@ -985,18 +1056,22 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Japan began the defence of their Asian Cup title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 输出: Japan began the defence of their @@Asian\#\# Cup title with a lucky 2-1 win against @@Syria\#\# in a Group C championship match on Friday . \\
-{\color{blue}\it 期望输出}: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\\bottomrule
+{\color{blue}\it 期望输出}: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
+    \bottomrule
     \end{tabular}
-    }
-     \caption{使用随机检索在CoNLL2003数据集上的示例。}
-    \label{tab:example_random_retrieval_embedding}
-\end{table*}
+    \end{adjustbox}
+    \end{appendixtable}
+\end{table}
 
-\begin{table*}[th!]
+\begin{table}[p]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{l}\toprule
-       	\textbf{示例1} \\\midrule
+    \caption{使用句子级嵌入在CoNLL2003数据集上的示例。}
+    \label{tab:example_sentence_level_embedding}
+    \begin{appendixtable}
+    \begin{adjustbox}{max width=\textwidth,max totalheight=0.78\textheight,center}
+    \begin{tabular}{l}
+\toprule
+\textbf{示例1} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注地点实体。以下是一些示例。 \\\midrule
 \textit{句子级演示} \\
@@ -1019,8 +1094,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: AL-AIN , United Arab Emirates 1996-12-06 \\
 输出: @@AL-AIN\#\# , @@United Arab Emirates\#\# 1996-12-06 \\
-{\color{blue}\it 期望输出}: @@AL-AIN\#\# , @@United Arab Emirates\#\# 1996-12-06 \\\bottomrule
-
+{\color{blue}\it 期望输出}: @@AL-AIN\#\# , @@United Arab Emirates\#\# 1996-12-06 \\
 \textbf{示例2} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注地点实体。以下是一些示例。 \\\midrule
@@ -1044,8 +1118,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Japan began the defence of their Asian Cup title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 输出: @@Japan\#\# began the defence of their Asian Cup title with a lucky 2-1 win against @@Syria\#\# in a Group C championship match on Friday .\\
-{\color{blue}\it 期望输出}: @@Japan\#\# began the defence of their Asian Cup title with a lucky 2-1 win against @@Syria\#\# in a Group C championship match on Friday . \\\bottomrule
-
+{\color{blue}\it 期望输出}: @@Japan\#\# began the defence of their Asian Cup title with a lucky 2-1 win against @@Syria\#\# in a Group C championship match on Friday . \\
 \textbf{示例3} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\\midrule
@@ -1069,19 +1142,22 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Japan began the defence of their Asian Cup title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 输出: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
-{\color{blue}\it 期望输出}: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\\bottomrule
-
+{\color{blue}\it 期望输出}: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
+    \bottomrule
     \end{tabular}
-    }
-     \caption{使用句子级嵌入在CoNLL2003数据集上的示例。}
-    \label{tab:example_sentence_level_embedding}
-\end{table*}
+    \end{adjustbox}
+    \end{appendixtable}
+\end{table}
 
-\begin{table*}[th!]
+\begin{table}[p]
     \centering
-    \resizebox{\textwidth}{!}{
-    \begin{tabular}{l}\toprule
-       	\textbf{示例1} \\\midrule
+    \caption{使用实体级嵌入在CoNLL2003数据集上的示例。}
+    \label{tab:example_entity_level_embedding}
+    \begin{appendixtable}
+    \begin{adjustbox}{max width=\textwidth,max totalheight=0.78\textheight,center}
+    \begin{tabular}{l}
+\toprule
+\textbf{示例1} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注地点实体。以下是一些示例。 \\\midrule
 \textit{句子级演示} \\
@@ -1104,8 +1180,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: AL-AIN , United Arab Emirates 1996-12-06 \\
 输出: @@AL-AIN\#\# , @@United Arab Emirates\#\# 1996-12-06 \\
-{\color{blue}\it 期望输出}: @@AL-AIN\#\# , @@United Arab Emirates\#\# 1996-12-06 \\\bottomrule
-
+{\color{blue}\it 期望输出}: @@AL-AIN\#\# , @@United Arab Emirates\#\# 1996-12-06 \\
 \textbf{示例2} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注其他实体。以下是一些示例。 \\\midrule
@@ -1129,8 +1204,7 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: Japan began the defence of their Asian Cup title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 输出: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday .\\
-{\color{blue}\it 期望输出}: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\\bottomrule
-
+{\color{blue}\it 期望输出}: Japan began the defence of their @@Asian Cup\#\# title with a lucky 2-1 win against Syria in a Group C championship match on Friday . \\
 \textbf{示例3} \\\midrule
        	\textit{任务描述} \\
 我是一位优秀的语言学家。任务是标注地点实体。以下是一些示例。 \\\midrule
@@ -1154,12 +1228,20 @@ GENIA\cite{ohta2002genia}是一个分子生物学领域的英语嵌套NER数据�
 \textit{输入句子与GPT-3输出} \\
 输入: But China saw their luck desert them in the second match of the group , crashing to a surprise 2-0 defeat to newcomers Uzbekistan . \\
 输出: But @@China\#\# saw their luck desert them in the second match of the group , crashing to a surprise 2-0 defeat to newcomers @@Uzbekistan\#\# \\
-{\color{blue}\it 期望输出}: But @@China\#\# saw their luck desert them in the second match of the group , crashing to a surprise 2-0 defeat to newcomers @@Uzbekistan\#\#  \\\bottomrule
+{\color{blue}\it 期望输出}: But @@China\#\# saw their luck desert them in the second match of the group , crashing to a surprise 2-0 defeat to newcomers @@Uzbekistan\#\#  \\
+    \bottomrule
     \end{tabular}
-    }
-     \caption{使用实体级嵌入在CoNLL2003数据集上的示例。}
-    \label{tab:example_entity_level_embedding}
-\end{table*}
+    \end{adjustbox}
+    \end{appendixtable}
+\end{table}
+
+\clearpage
+
+(1) 对于表\ref{tab:example_random_retrieval_embedding}中的随机检索，我们可以观察到所有句子都有同等机会作为少样本演示中的示例出现，且输入句子与每个检索到的示例通常不包含相似的示例。
+
+(2) 对于表\ref{tab:example_sentence_level_embedding}中的句子级嵌入，我们可以观察到检索到的示例与输入句子的语义相似，但可能不关注与输入句子相同的局部实体。
+
+(3) 对于表\ref{tab:example_entity_level_embedding}中的实体级嵌入，我们可以观察到检索到的示例确实关注与输入句子相同的局部实体，从而使GPT-3的预测过程更加容易。这一现象强调了少样本学习中演示质量的有效性。
 
 \bibliography{GPT-NER}
 
