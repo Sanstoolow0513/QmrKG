@@ -1,0 +1,157 @@
+华中科技大学毕业设计（论文）工作日志
+
+题目：基于大模型的课程知识命名实体识别与关系抽取
+
+姓名：岳云鹏
+学号：U20215102
+工作日期：2026年1月1日 ~ 2026年5月31日
+
+
+1 / 2026-01-04
+
+寒假刚开始，导师让先把架子搭起来。今天开了个叫 Ged-desing 的仓库（名字拼错了后来也没改，懒得动了）。依赖用 uv，主要是听同学说 lock 之后换机器不会炸。init 那次提交其实带了不少脚手架：ocr 里有 pdf_processor、llm_vision，ner 有 schemas 和 pipeline 入口，parsing 负责 markdown 清洗，还有 rate_limiter、logger 这些基础设施模块——当时 Claude 帮生成的，能跑但耦合很紧。目录按 ocr、chunk、ner、re 分了四块，怕后面全堆在一个文件夹里找不到。pipeline_config.yaml 先写了个能跑的，API 地址和模型名先塞进去，离“改配置就能换阶段”还远。后端暂定 OpenAI 兼容那种，SiliconFlow 和 PPIO 都能接。算正式开工。
+
+
+2 / 2026-01-07
+
+这周主要在搞 chunk。一开始傻乎乎按字符数切，切出来有的几十字有的几千字，喂模型要么没信息要么超窗口。后来改成按 Markdown 标题切，还超长就按段落再估 token 切一刀。调完感觉顺眼多了，大概一千多 token 一块。commit 里更新了 API 描述和 chunks 生成逻辑，把调 LLM 的公共函数抽出来了，叫 call_llm，后面 NER、RE 应该能少抄代码。有个小坑：异步跑着按 Ctrl+C，会留下半截 json，下次得改成先写临时文件再 rename。README 里把 data/raw、ocr-markdown、chunks 的路径约定也写清楚了，免得自己忘。
+
+
+3 / 2026-01-10
+
+基本没写代码，在家看论文。GPT-NER 那套 span 式 prompt 挺对胃口，让模型直接吐（实体，类型）就行，不用 BIO 标到吐。LLM-DA 看了觉得不太适合我——课程讲义量也不算特别少，而且我不想走微调那条路。自己先定了四类实体：协议名称、概念术语、机制算法、性能指标，零样本 prompt 打了个草稿，存在 docs 里，下周再跟导师对。
+
+
+4 / 2026-01-13
+
+跟导师视频对了标签。他说“机制算法”太宽了，TCP 和 TCP 拥塞控制老搅在一起，我翻了两份计网课件确实如此。最后加成五类，加了“应用场景”，比如“TCP 用于视频流”单独一类，算法本体归到机制算法。prompt 里的例子全换了一遍，零样本 v1 算是定稿。挂电话后又改了一小时示例，怕模型还是分不清。
+
+
+5 / 2026-01-21
+
+串行跑两百多个 chunk 要十几分钟，忍不了。写了 asyncio 并发，默认开 8 路，同样数据大概两分钟跑完；429、503 加了退避重试。chunks 清理也做了：OCR 出来的 \x0c、乱空格、页码尾巴能清掉不少，NER 误报好像少了一点。另外模型有时把结果包在 ```json 里，写了正则剥一层，省得解析挂掉。concurrent_openai 那块开始成型，后面限流都堆在这上面。
+
+
+6 / 2026-01-24
+
+OpenNER 接上了，RE 也搭了个能跑的。RE 现在是 NER 完实体两两配对再问 LLM，写起来快，就是 n 方，后面肯定得筛候选。试了几张讲义，“包含”“依赖”还行，“对比”“应用”乱标一堆，感觉模型把背景句也当关系了，prompt 得加负例。openie 和 codex.md 一起更新，记了 data/processed 下各 stage 的输入输出，不然过两周自己都不记得 ner 结果放哪。
+
+
+7 / 2026-01-27
+
+把 requests 那套换成 openai 异步流式了，不用干等整段返回。BGE embedding 也接上了（bge-large-zh-v1.5），想着后面术语去重能用，会写出 embeddings.npy 和 embeddings_norm.npy 两份，归一化那份算 cosine 快一点。NER 和 RE 重复代码太多，抽成 extract_from_chunks，新阶段理论上只要换 prompt 和 schema——当时想得挺美，后面发现也没那么省事。
+
+
+8 / 2026-01-30
+
+被 SiliconFlow 限流教育了。免费档 RPM、TPM 都紧，做了双令牌桶，再配合退避，大批量跑 429 少了很多（之前经常一半失败重跑，烦）。faiss 空向量会直接崩，加了判断。流式默认全开，单测里还留非流式方便 mock。restrict source 那边的 ANN 检索也修了一轮，空索引不再越界。
+
+
+9 / 2026-02-02
+
+代码有点乱，趁过年人少重构了一把。大 commit 把原来散落的 canonicalize_terms、cluster_terms、cosine_terms 等老文件删掉，收成 inventory.py、terms.py、chunk.py、ner.py 几条主线；util 拆成 concurrent_openai、pipeline_config、llm_json、env_strict。跑通 pipeline 没挂。但新增一个 stage 要改 yaml、CLI、脚本三处，心里知道这结构撑不久，先凑合用。
+
+
+10 / 2026-02-04
+
+NER prompt 又改了一版：除了实体，让模型多给一句上下文摘要，想帮 RE 少瞎猜。加了 ner_stats.json 按类型计数，发现“性能指标”几乎抽不出来——讲义讲原理多、具体数字少，后面可能得找习题补。同一天还把术语流水线补全：terms_candidates、terms_embed、terms_neighbors、inventory_judge 一串，embedding 相似对再让 LLM 判同义，为后面 KG 合并打底。Ged-desing 这边 OCR→chunk→NER→术语候选 链路算跑通了，下周开始想 KG 那块。
+
+
+11 / 2026-02-13
+
+这周主要在纸上画 KG 流程，代码提交少。打算 schema 先让 LLM 从几份讲义里归纳类型，人工看一眼再冻成 schema_v1.json，后面 typed NER/RE 都按这个来，免得标签天天变。五段流水线名字也定了：schema_induction、typed_ner、relation_extraction、kg_build、entity_typing。和通用 NER 共用 concurrent_openai 调用层，用 task_type 区分，少写一份客户端。
+
+
+12 / 2026-02-16
+
+五个 KG 相关模块一口气写完提交：schema_induction.py、typed_ner.py、relation_extraction.py、kg_build.py、entity_typing.py，外加 llm_json 加固。三门课讲义跑了一轮，能出实体和关系 jsonl，节点关系数量看着像那么回事，随手抽了几十条，实体还行、关系错得不少，当基线吧。集成时更烦的是：没统一 CLI、断点续跑要手改路径、也没有 F1——写论文实验根本没法填数。跟导师聊完，倾向别在这仓库上继续补丁了。
+
+
+13 / 2026-02-22
+
+和导师长谈了一次 Ged-desing 的债。inventory.py 已经一千多行，再加功能只能继续堆。修修补补不一定比重写省时间，而且之前没分支保护、没测试，越拖越心虚。决定新开 qmrKG，把能用的搬过去：OCR 清理、限流、流式、NER prompt、术语 embedding 思路等。Ged-desing 封存，不再往里加功能。README 里 1 月 20 日那句“Claude 写得太冗余”终于要对上行动了。
+
+
+14 / 2026-02-28
+
+给 qmrKG 写了设计约束：阶段化 CLI（pdftopng、pngtotext、mdchunk、kgextract、kgmerge、kgneo4j）、config.yaml 驱动、prompt-kind 分目录、embedding 合并同义实体、最后要能算 P/R/F1。OCR 也换思路了，Tesseract 对公式表格太废，改成 PDF 转图送 VLM，失败再降级传统 OCR。文档先写再码，免得又写成一团。二月在 Ged-desing 一共 27 个 commit，够当原型，不够当毕设交付。
+
+
+15 / 2026-03-15
+
+qmrKG 建仓，默认分支用 master，和旧仓 main 区分开，还开了分支保护。从 Ged-desing 迁了 OCR 思路，按阶段目录摆好。当天落地 PDF→PNG→Text 管线，并写了 SiliconFlow VLM OCR 的 design spec 和 implementation plan。用计网前三章试了 VLM OCR，纯文字基本对，简单表格也行，复杂公式还会漏。第一次觉得“能写进论文的管线”可能真在这仓里。
+
+
+16 / 2026-03-16
+
+在 feature-siliconflow-vlm-ocr 分支上补了瞬态错误重试——流式有时网络抖一下就连不上，不该直接整批失败。分了几类 OpenAI SDK 错误，能退避的就退避。合进 master 时走了 merge commit，算是本仓第一次正经走分支流程，以前 Ged-desing 都是 main 上硬推。
+
+
+17 / 2026-03-19
+
+API 从 SiliconFlow 换到 PPIO 了，免费 TPM 一分钟两万，跑整本教材还是顶不住。配置重写，路径、模型、prompt 都进 config.yaml，CLI 只留 --config 和少量覆盖。task-scoped LLM factory 按 ocr/ner/re/extract 分 profile。顺手把 .gitignore 补全，别把 data 和 key 提交上去。
+
+
+18 / 2026-03-21
+
+NER+RE+Neo4j 主路径第一次端到端跑通。RE 改成优先同句、邻句实体对，比全组合省很多无效调用。三元组写库支持 MERGE 去重。一本讲义大概一百多节点、八十来条边，在 Browser 里能点开看。staged CLI 也上了，qmrkg 子命令统一入口，比旧仓一堆 python 脚本好记。
+
+
+19 / 2026-03-24
+
+Markdown 按标题切块接进主流程（mdchunk），比纯字符切边界顺眼。长跑加了 tqdm。data 目录按 stage 和 prompt-kind 分开，为后面 zero-shot / few-shot 对照做准备。另外试了个 harness 一键跑全链路的分支，和 staged CLI 职责撞车，封装太死不好 debug，先不合 master 了。worktree 目录也加了 .gitkeep，本地开并行分支方便点。
+
+
+20 / 2026-03-29
+
+写了两套 NER prompt：zero-shot 只给定义和格式，few-shot 从标注里挑了三五个例子，故意放了 TCP（协议）和 TCP 拥塞控制（机制）这种易混的。200 条人工标注按 8:2 划了 train/test，few-shot 示例只从 train 取。输出目录按 prompt-kind 分开，避免结果互相盖掉。还没进 git，先本地跑，等 CLI 整合再提交。
+
+
+21 / 2026-03-30
+
+昨天分目录分挺爽，今天跑端到端发现 merge 还在读老路径，两种模式结果搅一起。查了半天是 kgmerge 写死了输入，改了两处让它按 prompt-kind 找目录，Neo4j 导入路径也对齐。计网前三章对比：few-shot 召回高但 TCP/传输控制协议重复多，zero-shot 干净却漏标。肉眼分不清谁好，评估必须上了，拖不起。这个问题后来 4 月合 zs/fs 分支时又踩过一次。
+
+
+22 / 2026-04-06
+
+用 Next.js + D3 糊了个力导向图页面（frontend/），接 Neo4j 导出的数据，能拖能缩放，丑但导师演示够用。OCR 加了 PPT 入口（pdftopng 支持 ppt），不用先手工转 PDF 了；测了操作系统课 32 页，和 PDF 差不多。动画幻灯片会被 python-pptx 拆成多张重复图，chunk 阶段先粗暴去重，以后再想细办法。
+
+
+23 / 2026-04-11
+
+被 LaTeX 子模块折磨了一周。同学 clone 老忘 submodule update，编译全红。忍不了直接把 template-of-thesis 拷进主仓普通目录（3beb0b6），体积大了点但省心。.gitignore 收紧，差点把 .aux 和编译 pdf 提交上去。加了 Makefile 和 Neo4j 的 docker-compose，本地起库方便点。
+
+
+24 / 2026-04-22
+
+主要在折腾 kgextract 的 --mode，跑 zs/fs 对照不用手改一堆路径。先写 design spec，实现时发现 prompt fallback 有 bug：子目录没有文件该回默认，结果直接抛异常。config 发现也脆，不在仓库根目录就找不到 yaml，改成当前目录→git 根→默认三层。测的时候还发现 few-shot 示例没传到底层 run_text，补了断言。README 和 gap list 跟着改了一轮，Task4 路径示例还写错过又修。
+
+
+25 / 2026-04-25
+
+feat/kgextract-zs-fs-mode 合进 master。合之前 pytest 全绿，又两种模式各跑了一遍计网，目录和数量对得上。用的显式 merge commit，留条合并记录，答辩问起来也能说清分支策略。四月光 qmrKG 就五十多个 commit，是开发最猛的一个月。
+
+
+26 / 2026-04-26
+
+NER 重复实体太烦，一本书 TCP 出现十几次，传输控制协议又来一批，图里全散着。按 design spec 做了 embedding 找候选 + LLM 二次确认：相似度阈值试了几轮定 0.85 左右，prompt 从“是否相同”改成只要“是/否”，输出稳些。空向量、缺 kgmerge embedding 配置会崩，都补了保护。典型 case：TCP 和传输控制协议能并，路由器和路由算法不会误并。节点大概少三成。同日加了 uv run qmr 一键全流程、kgmdcombine 合多本书，pipeline 默认项收进 config.yaml。
+
+
+27 / 2026-04-28
+
+评估子系统终于搭起来了，不然论文实验章节是空的。口径纠结很久：token F1 不行，类型错了字面对上了也算错。最后定 graph-level 严格匹配，实体要文本+类型都对，关系要头尾类型全对，数字肯定不好看但心里踏实。一天里连发十几个 commit：严格指标、证据校验、Markdown 报告、kgeval CLI、fixture 测试。stdout 还被日志污染过，改 stderr 才干净。gold set 200 实体、150 关系提交了。首轮严格 F1 大概 0.42，merged 口径高一些，很多是 TCP vs 传输控制协议这种 surface 差异，后面写论文得解释清楚。
+
+
+28 / 2026-05-02
+
+规范化阶段慢，profile 看是串行等 LLM。改成 embedding 和 recheck 分批并行，单本书从八九分钟降到五六分钟。CLI flag 太多，实验配置迁到 run_config.yaml，命令行只留 --config 和 --stage。LLM 偶尔吐非法 JSON，接了 json_repair，少半夜起来重跑。kgextract 默认项也刷新了一轮。05-04、05-05 主要是把论文模板和 refer-submitted 纳入版本管理，调 gitignore 让 data/eval 能跟踪基线产物。
+
+
+29 / 2026-05-07
+
+这周几乎都在写论文。05-06 把第 1～5 章正文推了一版（introduction、method、implementation、experiments、conclusion），写第 3 章管线时发现自己快忘了细节，翻 commit 和代码才想起来。第 5 章放了 zs/fs 对比表和 F1 图。参考文献补了 8 篇中文的，知网翻得头疼。封面 logo 用 TikZ 重画，XeLaTeX 一堆字体警告，记在 docs 里逐条消。05-07 调了标题字号间距，第一次打出完整 main.pdf，松了口气。05-12 又补了 ADR 目录、defense-ppt-script.md，implementation 和 related_works 大改了一轮，config 里 recheck 路径也对齐。
+
+
+30 / 2026-05-16
+
+收尾。05-13 把 kgeval 质量基线整包提交：gold_pure.json、baseline_report、relaxed/strict 多套评估 json，还有 eval_relaxed.py、eval_llm_judge.py 脚本；写了 strict-f1-and-merged-vs-raw.md 解释严格 F1 偏低和 raw/merged 口径区别，怕答辩被问。评估相关 PR #2 合进 master。05-14 通读摘要结论再改一版 main.pdf。仓库根目录清掉早期 tokscale 导出、废 AGENTS 副本，.sisyphus 进 gitignore。封面 logo 换 PDF 矢量，实验章节 F1 表述统一。从 1 月初 Ged-desing 到 5 月中 qmrKG，两个仓库一百二十多个 commit，管线能跑也能评了，接下来做答辩 PPT。
